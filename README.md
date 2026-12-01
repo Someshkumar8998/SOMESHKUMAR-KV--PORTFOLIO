@@ -67,6 +67,26 @@ Visit **http://127.0.0.1:8000**
 gunicorn wsgi:application --bind 0.0.0.0:8000
 ```
 
+## Deploy to Vercel
+
+1. Push this repository to GitHub and import it from the Vercel dashboard
+   (**Add New → Project**). Keep the project root set to the repository root;
+   Vercel will detect the Python function in `api/index.py`.
+2. In **Project Settings → Environment Variables**, set `SECRET_KEY` to a
+   unique random value, set `DEBUG` to `False`, and add
+   `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, and `CONTACT_RECEIVER_EMAIL` if
+   you want contact-form email notifications. Redeploy after adding variables.
+3. Vercel will build and deploy each push to the connected production branch.
+
+You can also deploy from a terminal with `vercel login`, `vercel link`, and
+`vercel --prod`.
+
+The SQLite database on Vercel uses temporary serverless storage; contact
+messages and database edits are not durable across function instances or
+deployments. Use a hosted database if those records must persist. Never commit
+`.env` or `.env.local`; use `.env.example` as the safe local template and add
+production secrets in Vercel's Environment Variables settings.
+
 ## Adding content
 
 By default all content (skills, projects, services, experience, certifications)
