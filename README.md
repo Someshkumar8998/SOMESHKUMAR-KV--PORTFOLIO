@@ -1,0 +1,86 @@
+# Someshkumar KV — Portfolio (Plain Python Edition)
+
+This is a **framework-free** conversion of the original Django portfolio project.
+No Django, no Flask — just the Python standard library, plus Jinja2 used purely
+as a template renderer (not a web framework).
+
+## What changed vs. the Django version
+
+| Django piece                     | Plain Python replacement                          |
+|-----------------------------------|-----------------------------------------------------|
+| `django` (URLs, views, ORM, admin)| `app.py` — a small WSGI app with manual routing      |
+| Django ORM / `models.py`          | `db.py` — raw `sqlite3` (standard library)           |
+| Django Forms / `forms.py`         | Manual validation in `app.py`                        |
+| Django template engine            | Jinja2 (templating library only, not a framework)    |
+| Django messages framework         | Signed one-time "flash" cookie                       |
+| Django CSRF middleware             | Stateless double-submit-cookie CSRF token             |
+| Django settings.py                | `config.py` — reads `.env` with no dependencies       |
+| Django email backend               | `mailer.py` — plain `smtplib`                         |
+| `runserver`                        | `run.py` — `wsgiref.simple_server` (stdlib)           |
+| Gunicorn + Django WSGI             | Gunicorn + `wsgi.py` (still works the same way)        |
+
+Django's **admin panel** has no equivalent here — content can instead be edited
+directly in `data.py` (defaults) or via `db.py`/a SQLite browser (for content
+stored in `db.sqlite3`).
+
+## Project layout
+
+```
+plain_python_portfolio/
+├── app.py            # WSGI app: routing, request/response, views
+├── run.py            # Dev server (python run.py)
+├── wsgi.py           # Production entry point (gunicorn wsgi:application)
+├── config.py         # Settings loaded from .env
+├── data.py            # Profile info + default fallback content
+├── db.py               # sqlite3 data layer (skills, projects, contact messages...)
+├── mailer.py            # smtplib email sending for the contact form
+├── templates/            # Jinja2 templates (converted from Django templates)
+├── static/                # CSS, JS, images, videos, resume.pdf
+├── requirements.txt
+├── .env.example
+└── db.sqlite3           # created automatically on first run
+```
+
+## Setup
+
+```bash
+cd plain_python_portfolio
+python -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+
+cp .env.example .env
+# edit .env: set SECRET_KEY, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, CONTACT_RECEIVER_EMAIL
+```
+
+## Run (development)
+
+```bash
+python run.py
+```
+
+Visit **http://127.0.0.1:8000**
+
+## Run (production)
+
+```bash
+gunicorn wsgi:application --bind 0.0.0.0:8000
+```
+
+## Adding content
+
+By default all content (skills, projects, services, experience, certifications)
+comes from `data.py`. If you'd rather manage it from a database, insert rows
+into the corresponding SQLite tables (`skills`, `projects`, `services`,
+`experience`, `certifications` in `db.sqlite3`) — the app automatically
+prefers DB content over the defaults once any rows exist in a table.
+
+## Notes
+
+- The contact form sends mail via Gmail SMTP (`smtplib` + STARTTLS) — you'll
+  need a [Gmail App Password](https://myaccount.google.com/apppasswords), not
+  your normal password.
+- CSRF protection uses the double-submit-cookie pattern, so it works without
+  server-side sessions.
+- Static files are served directly by the app for simplicity; for real
+  production traffic, put nginx or a CDN in front of `/static/`.
