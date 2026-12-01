@@ -41,7 +41,7 @@ def send_contact_notification(name: str, email: str, subject: str, message: str)
     name = _clean(name)
     email = _clean(email)
     safe_subject = _clean(subject) or "New message"
-    full_subject = f"Portfolio contact: {safe_subject}"
+    full_subject = f"Portfolio contact from {name} <{email}>: {safe_subject}"
 
     text_body = (
         f"Name: {name}\n"
