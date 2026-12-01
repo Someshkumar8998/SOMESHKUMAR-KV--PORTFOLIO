@@ -1,11 +1,11 @@
-"""
-Plain smtplib email sending — replaces Django's EmailMultiAlternatives +
-custom CertifiSSLEmailBackend with straightforward standard-library code.
-"""
+"""Send contact notifications through Resend, with Gmail SMTP as a local fallback."""
 
 import html
+import json
 import smtplib
 import ssl
+from urllib import error, request
+
 import certifi
 from email.header import Header
 from email.utils import formataddr
@@ -23,16 +23,35 @@ def _require(name, value):
     if value is None or (isinstance(value, str) and not value.strip()):
         raise EmailConfigError(
             f"Missing email configuration: {name}. "
-            "Check your .env for EMAIL_HOST_USER / CONTACT_RECEIVER_EMAIL / EMAIL_HOST_PASSWORD."
+            "Set it in Vercel Environment Variables or your local .env file."
         )
+
+
+def _send_resend(payload):
+    _require("RESEND_API_KEY", config.RESEND_API_KEY)
+    api_request = request.Request(
+        "https://api.resend.com/emails",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {config.RESEND_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with request.urlopen(api_request, timeout=15):
+            return
+    except error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(
+            f"Resend email API returned HTTP {exc.code}: {detail}"
+        ) from exc
 
 
 def send_contact_notification(name: str, email: str, subject: str, message: str) -> None:
     """Send an email notification when the contact form is submitted."""
 
-    _require("EMAIL_HOST_USER / DEFAULT_FROM_EMAIL", config.DEFAULT_FROM_EMAIL)
     _require("CONTACT_RECEIVER_EMAIL", config.CONTACT_RECEIVER_EMAIL)
-    _require("EMAIL_HOST_PASSWORD", config.EMAIL_HOST_PASSWORD)
 
     def _clean(value):
         # Remove line breaks so a visitor can't inject extra email headers.
@@ -59,6 +78,21 @@ def send_contact_notification(name: str, email: str, subject: str, message: str)
         "<hr><p style='color:#888;font-size:12px;'>Hit Reply to answer this person directly.</p>"
         "</div>"
     )
+
+    if config.RESEND_API_KEY:
+        _require("RESEND_FROM_EMAIL", config.RESEND_FROM_EMAIL)
+        _send_resend({
+            "from": config.RESEND_FROM_EMAIL,
+            "to": [config.CONTACT_RECEIVER_EMAIL],
+            "reply_to": email,
+            "subject": full_subject,
+            "text": text_body,
+            "html": html_body,
+        })
+        return
+
+    _require("EMAIL_HOST_USER / DEFAULT_FROM_EMAIL", config.DEFAULT_FROM_EMAIL)
+    _require("EMAIL_HOST_PASSWORD", config.EMAIL_HOST_PASSWORD)
 
     msg = MIMEMultipart("alternative")
     msg["Subject"] = str(Header(full_subject, "utf-8"))

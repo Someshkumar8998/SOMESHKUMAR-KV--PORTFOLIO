@@ -15,7 +15,7 @@ as a template renderer (not a web framework).
 | Django messages framework         | Signed one-time "flash" cookie                       |
 | Django CSRF middleware             | Stateless double-submit-cookie CSRF token             |
 | Django settings.py                | `config.py` — reads `.env` with no dependencies       |
-| Django email backend               | `mailer.py` — plain `smtplib`                         |
+| Django email backend               | `mailer.py` — Resend API, with local Gmail SMTP fallback |
 | `runserver`                        | `run.py` — `wsgiref.simple_server` (stdlib)           |
 | Gunicorn + Django WSGI             | Gunicorn + `wsgi.py` (still works the same way)        |
 
@@ -50,7 +50,7 @@ source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
 cp .env.example .env
-# edit .env: set SECRET_KEY, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, CONTACT_RECEIVER_EMAIL
+# edit .env: set SECRET_KEY, RESEND_API_KEY, CONTACT_RECEIVER_EMAIL
 ```
 
 ## Run (development)
@@ -72,10 +72,12 @@ gunicorn wsgi:application --bind 0.0.0.0:8000
 1. Push this repository to GitHub and import it from the Vercel dashboard
    (**Add New → Project**). Keep the project root set to the repository root;
    Vercel will detect the Python function in `api/index.py`.
-2. In **Project Settings → Environment Variables**, set `SECRET_KEY` to a
-   unique random value, set `DEBUG` to `False`, and add
-   `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, and `CONTACT_RECEIVER_EMAIL` if
-   you want contact-form email notifications. Redeploy after adding variables.
+2. Create a Resend account and API key. In **Project Settings → Environment
+   Variables**, set `SECRET_KEY` to a unique random value, `DEBUG` to `False`,
+   `RESEND_API_KEY` to your Resend API key, and `CONTACT_RECEIVER_EMAIL` to the
+   inbox that should receive messages. Keep the default
+   `RESEND_FROM_EMAIL` for Resend's test sender, or set it to a sender address
+   on a domain verified with Resend. Redeploy after adding variables.
 3. Vercel will build and deploy each push to the connected production branch.
 
 You can also deploy from a terminal with `vercel login`, `vercel link`, and
@@ -97,8 +99,10 @@ prefers DB content over the defaults once any rows exist in a table.
 
 ## Notes
 
-- The contact form sends mail via Gmail SMTP (`smtplib` + STARTTLS) — you'll
-  need a [Gmail App Password](https://myaccount.google.com/apppasswords), not
+- On Vercel, contact notifications use Resend's HTTPS API. The default sender
+  is intended for testing; follow Resend's sender/domain verification rules
+  for production sending. Locally, Gmail SMTP remains available as a fallback
+  using a [Gmail App Password](https://myaccount.google.com/apppasswords), not
   your normal password.
 - CSRF protection uses the double-submit-cookie pattern, so it works without
   server-side sessions.
