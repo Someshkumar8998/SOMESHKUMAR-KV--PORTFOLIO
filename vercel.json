@@ -1,5 +1,7 @@
+Set-Content -Path vercel.json -Value @'
 {
   "rewrites": [
-    { "source": "/(.*)", "destination": "/api/index" }
+    { "source": "/(.*)", "destination": "/api/index?__p=/$1" }
   ]
 }
+'@
