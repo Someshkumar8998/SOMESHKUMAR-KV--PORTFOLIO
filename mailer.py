@@ -46,6 +46,10 @@ def _send_resend(payload):
         raise RuntimeError(
             f"Resend email API returned HTTP {exc.code}: {detail}"
         ) from exc
+    except error.URLError as exc:
+        raise RuntimeError(
+            f"Resend email API request failed: {exc.reason}"
+        ) from exc
 
 
 def send_contact_notification(name: str, email: str, subject: str, message: str) -> None:

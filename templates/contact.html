@@ -32,7 +32,8 @@
       </div>
     </div>
 
-    <form method="post" class="contact-form reveal" id="contactForm" novalidate>
+    <form method="post" class="contact-form reveal" id="contactForm" novalidate
+          {% if email_error %}data-email-error="{{ email_error }}"{% endif %}>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
       <div class="form-group">

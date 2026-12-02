@@ -342,17 +342,11 @@ def view_contact(request, response):
                 )
                 flash_messages.append({"tags": "success", "text": "Thanks for reaching out! I'll get back to you soon."})
             except EmailConfigError as e:
-                logger.error("[CONTACT EMAIL ERROR] %s", e)
-                flash_messages.append({
-                    "tags": "warning",
-                    "text": "Your message was received, but the email notification couldn't be sent right now.",
-                })
+                logger.exception("[CONTACT EMAIL ERROR] %s", e)
+                return _contact_email_failure(request, e)
             except Exception as e:
-                logger.error("[CONTACT EMAIL ERROR] %s", e)
-                flash_messages.append({
-                    "tags": "warning",
-                    "text": "Your message was received, but the email notification couldn't be sent right now.",
-                })
+                logger.exception("[CONTACT EMAIL ERROR] %s", e)
+                return _contact_email_failure(request, e)
 
             redirect_resp = redirect(URL_MAP["contact"])
             redirect_resp.set_cookie("flash", _encode_flash(flash_messages), max_age=30)
@@ -367,6 +361,29 @@ def view_contact(request, response):
     ctx = base_context(request, response, "Contact")
     ctx.update(form_data={}, form_errors={})
     return Response(render("contact.html", **ctx))
+
+
+def _contact_email_failure(request, error):
+    detail = str(error) or type(error).__name__
+    if config.RESEND_API_KEY:
+        detail = detail.replace(config.RESEND_API_KEY, "[REDACTED]")
+
+    ctx = base_context(request, Response(), "Contact")
+    ctx.update(
+        form_data=request.POST,
+        form_errors={},
+        email_error=detail,
+        messages=[{
+            "tags": "warning",
+            "text": f"Your message was saved, but email delivery failed: {detail}",
+        }],
+    )
+    failure_response = Response(
+        render("contact.html", **ctx),
+        status="502 Bad Gateway",
+    )
+    failure_response.set_cookie("csrf_token", ctx["csrf_token"], max_age=3600)
+    return failure_response
 
 
 def ctx_csrf_token(request):

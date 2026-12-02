@@ -72,12 +72,14 @@ gunicorn wsgi:application --bind 0.0.0.0:8000
 1. Push this repository to GitHub and import it from the Vercel dashboard
    (**Add New → Project**). Keep the project root set to the repository root;
    Vercel will detect the Python function in `api/index.py`.
-2. Create a Resend account and API key. In **Project Settings → Environment
-   Variables**, set `SECRET_KEY` to a unique random value, `DEBUG` to `False`,
-   `RESEND_API_KEY` to your Resend API key, and `CONTACT_RECEIVER_EMAIL` to the
-   inbox that should receive messages. Keep the default
-   `RESEND_FROM_EMAIL` for Resend's test sender, or set it to a sender address
-   on a domain verified with Resend. Redeploy after adding variables.
+2. Create a Resend account and a **Sending access** API key. In **Project
+   Settings → Environment Variables**, add these for **Production**:
+   - `RESEND_API_KEY`: the API key from Resend (store as a Secret).
+   - `CONTACT_RECEIVER_EMAIL`: your Resend account's sign-up email for testing.
+   - `RESEND_FROM_EMAIL`: `onboarding@resend.dev` for the test sender.
+   Also set `SECRET_KEY` to a unique random value and `DEBUG` to `False`.
+   Resend requires a verified sending domain for production senders. Redeploy
+   after adding or changing variables.
 3. Vercel will build and deploy each push to the connected production branch.
 
 You can also deploy from a terminal with `vercel login`, `vercel link`, and
@@ -104,6 +106,8 @@ prefers DB content over the defaults once any rows exist in a table.
   for production sending. Locally, Gmail SMTP remains available as a fallback
   using a [Gmail App Password](https://myaccount.google.com/apppasswords), not
   your normal password.
+- If sending fails, the server logs the exception and the contact response
+  shows the provider error; the browser console also logs it for debugging.
 - CSRF protection uses the double-submit-cookie pattern, so it works without
   server-side sessions.
 - Static files are served directly by the app for simplicity; for real

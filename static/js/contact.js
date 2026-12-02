@@ -5,6 +5,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const form = document.getElementById("contactForm");
   if (!form) return;
 
+  if (form.dataset.emailError) {
+    console.error("[Contact form email delivery failed]", form.dataset.emailError);
+  }
+
   form.addEventListener("submit", (e) => {
     const name = form.querySelector("#id_name");
     const email = form.querySelector("#id_email");
