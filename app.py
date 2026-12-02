@@ -342,10 +342,18 @@ def view_contact(request, response):
                 )
                 flash_messages.append({"tags": "success", "text": "Thanks for reaching out! I'll get back to you soon."})
             except EmailConfigError as e:
-                logger.exception("[CONTACT EMAIL ERROR] %s", e)
+                logger.error(
+                    "[CONTACT EMAIL ERROR] %s: %s",
+                    type(e).__name__,
+                    _contact_email_error_detail(e),
+                )
                 return _contact_email_failure(request, e)
             except Exception as e:
-                logger.exception("[CONTACT EMAIL ERROR] %s", e)
+                logger.error(
+                    "[CONTACT EMAIL ERROR] %s: %s",
+                    type(e).__name__,
+                    _contact_email_error_detail(e),
+                )
                 return _contact_email_failure(request, e)
 
             redirect_resp = redirect(URL_MAP["contact"])
@@ -363,19 +371,26 @@ def view_contact(request, response):
     return Response(render("contact.html", **ctx))
 
 
-def _contact_email_failure(request, error):
+def _contact_email_error_detail(error):
     detail = str(error) or type(error).__name__
-    if config.RESEND_API_KEY:
-        detail = detail.replace(config.RESEND_API_KEY, "[REDACTED]")
+    for secret in (config.RESEND_API_KEY, config.EMAIL_HOST_PASSWORD):
+        if secret:
+            detail = detail.replace(secret, "[REDACTED]")
+    return detail
 
+
+def _contact_email_failure(request, error):
     ctx = base_context(request, Response(), "Contact")
     ctx.update(
         form_data=request.POST,
         form_errors={},
-        email_error=detail,
+        email_error=_contact_email_error_detail(error),
         messages=[{
             "tags": "warning",
-            "text": f"Your message was saved, but email delivery failed: {detail}",
+            "text": (
+                "Your message was saved, but email delivery failed: "
+                f"{_contact_email_error_detail(error)}"
+            ),
         }],
     )
     failure_response = Response(

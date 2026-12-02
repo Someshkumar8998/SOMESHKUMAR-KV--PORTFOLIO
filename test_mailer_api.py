@@ -9,6 +9,8 @@ class ResendMailerTests(unittest.TestCase):
     @patch("mailer.request.urlopen")
     def test_contact_notification_uses_resend_and_sets_reply_to(self, urlopen):
         with patch.object(mailer.config, "RESEND_API_KEY", "re_test_key"), \
+                patch.object(mailer.config, "EMAIL_HOST_USER", None), \
+                patch.object(mailer.config, "EMAIL_HOST_PASSWORD", None), \
                 patch.object(
                     mailer.config,
                     "RESEND_FROM_EMAIL",

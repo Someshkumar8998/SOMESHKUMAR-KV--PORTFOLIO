@@ -12,7 +12,7 @@ class ContactEmailFailureTests(unittest.TestCase):
     @patch(
         "app.send_contact_notification",
         side_effect=RuntimeError(
-            "Resend email API returned HTTP 403: domain not verified"
+            "Resend email API returned HTTP 403: invalid key re_test_key"
         ),
     )
     def test_failure_logs_and_returns_provider_error(self, send_email, csrf, save):
@@ -29,20 +29,21 @@ class ContactEmailFailureTests(unittest.TestCase):
             "wsgi.input": io.BytesIO(body),
         })
 
-        with self.assertLogs("portfolio", level="ERROR") as logs:
+        with patch.object(app.config, "RESEND_API_KEY", "re_test_key"), \
+                self.assertLogs("portfolio", level="ERROR") as logs:
             response = app.view_contact(request, app.Response())
 
         page = response.body.decode("utf-8")
         self.assertEqual(response.status, "502 Bad Gateway")
-        self.assertIn("Resend email API returned HTTP 403: domain not verified", page)
+        safe_detail = "Resend email API returned HTTP 403: invalid key [REDACTED]"
+        self.assertIn(safe_detail, page)
+        self.assertNotIn("re_test_key", page)
         self.assertIn(
-            'data-email-error="Resend email API returned HTTP 403: domain not verified"',
+            'data-email-error="Resend email API returned HTTP 403: invalid key [REDACTED]"',
             page,
         )
-        self.assertIn(
-            "Resend email API returned HTTP 403: domain not verified",
-            logs.output[0],
-        )
+        self.assertIn(safe_detail, logs.output[0])
+        self.assertNotIn("re_test_key", logs.output[0])
         save.assert_called_once()
         send_email.assert_called_once()
 

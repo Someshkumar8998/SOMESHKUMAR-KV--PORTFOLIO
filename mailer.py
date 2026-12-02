@@ -1,18 +1,21 @@
-"""Send contact notifications through Resend, with Gmail SMTP as a local fallback."""
+"""Send contact notifications through Resend, with Gmail SMTP as a fallback."""
 
 import html
 import json
 import smtplib
 import ssl
-from urllib import error, request
-
-import certifi
 from email.header import Header
-from email.utils import formataddr
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.utils import formataddr
+from urllib import error, request
 
 import config
+
+try:
+    import certifi
+except ImportError:  # certifi is optional
+    certifi = None
 
 
 class EmailConfigError(RuntimeError):
@@ -27,6 +30,11 @@ def _require(name, value):
         )
 
 
+def _clean(value):
+    # Remove line breaks so a visitor can't inject extra email headers.
+    return " ".join((value or "").replace("\r", " ").replace("\n", " ").split())
+
+
 def _send_resend(payload):
     _require("RESEND_API_KEY", config.RESEND_API_KEY)
     api_request = request.Request(
@@ -35,6 +43,7 @@ def _send_resend(payload):
         headers={
             "Authorization": f"Bearer {config.RESEND_API_KEY}",
             "Content-Type": "application/json",
+            "User-Agent": "portfolio-contact/1.0",
         },
         method="POST",
     )
@@ -47,19 +56,25 @@ def _send_resend(payload):
             f"Resend email API returned HTTP {exc.code}: {detail}"
         ) from exc
     except error.URLError as exc:
-        raise RuntimeError(
-            f"Resend email API request failed: {exc.reason}"
-        ) from exc
+        raise RuntimeError(f"Resend email API request failed: {exc.reason}") from exc
+
+
+def _send_smtp(msg):
+    cafile = certifi.where() if certifi else None
+    with smtplib.SMTP(config.EMAIL_HOST, config.EMAIL_PORT, timeout=15) as server:
+        server.starttls(context=ssl.create_default_context(cafile=cafile))
+        server.login(config.EMAIL_HOST_USER, config.EMAIL_HOST_PASSWORD)
+        server.sendmail(
+            config.DEFAULT_FROM_EMAIL,
+            [config.CONTACT_RECEIVER_EMAIL],
+            msg.as_string(),
+        )
 
 
 def send_contact_notification(name: str, email: str, subject: str, message: str) -> None:
     """Send an email notification when the contact form is submitted."""
 
     _require("CONTACT_RECEIVER_EMAIL", config.CONTACT_RECEIVER_EMAIL)
-
-    def _clean(value):
-        # Remove line breaks so a visitor can't inject extra email headers.
-        return " ".join((value or "").replace("\r", " ").replace("\n", " ").split())
 
     name = _clean(name)
     email = _clean(email)
@@ -83,6 +98,25 @@ def send_contact_notification(name: str, email: str, subject: str, message: str)
         "</div>"
     )
 
+    # Prefer Gmail SMTP when configured. Resend remains available for hosts
+    # where outbound SMTP connections are unavailable.
+    smtp_configured = bool(config.EMAIL_HOST_USER or config.EMAIL_HOST_PASSWORD)
+    if smtp_configured:
+        _require("EMAIL_HOST_USER / DEFAULT_FROM_EMAIL", config.DEFAULT_FROM_EMAIL)
+        _require("EMAIL_HOST_PASSWORD", config.EMAIL_HOST_PASSWORD)
+
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = str(Header(full_subject, "utf-8"))
+        msg["From"] = formataddr(
+            (str(Header(f"{name} via Portfolio", "utf-8")), config.DEFAULT_FROM_EMAIL)
+        )
+        msg["Reply-To"] = formataddr((str(Header(name, "utf-8")), email))
+        msg["To"] = config.CONTACT_RECEIVER_EMAIL
+        msg.attach(MIMEText(text_body, "plain", "utf-8"))
+        msg.attach(MIMEText(html_body, "html", "utf-8"))
+        _send_smtp(msg)
+        return
+
     if config.RESEND_API_KEY:
         _require("RESEND_FROM_EMAIL", config.RESEND_FROM_EMAIL)
         _send_resend({
@@ -95,35 +129,7 @@ def send_contact_notification(name: str, email: str, subject: str, message: str)
         })
         return
 
-    _require("EMAIL_HOST_USER / DEFAULT_FROM_EMAIL", config.DEFAULT_FROM_EMAIL)
-    _require("EMAIL_HOST_PASSWORD", config.EMAIL_HOST_PASSWORD)
-
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = str(Header(full_subject, "utf-8"))
-    # Gmail only lets you send "from" your own account, so From stays yours,
-    # but Reply-To is the visitor's email: Reply goes straight to them.
-    msg["From"] = formataddr((str(Header(f"{name} via Portfolio", "utf-8")), config.DEFAULT_FROM_EMAIL))
-    msg["Reply-To"] = formataddr((str(Header(name, "utf-8")), email))
-    msg["To"] = config.CONTACT_RECEIVER_EMAIL
-    msg.attach(MIMEText(text_body, "plain", "utf-8"))
-    msg.attach(MIMEText(html_body, "html", "utf-8"))
-
-    def _send(ssl_context):
-        with smtplib.SMTP(config.EMAIL_HOST, config.EMAIL_PORT, timeout=15) as server:
-            server.starttls(context=ssl_context)
-            server.login(config.EMAIL_HOST_USER, config.EMAIL_HOST_PASSWORD)
-            server.sendmail(config.DEFAULT_FROM_EMAIL, [config.CONTACT_RECEIVER_EMAIL], msg.as_string())
-
-    try:
-        # Preferred: verify against certifi's trusted CA bundle.
-        _send(ssl.create_default_context(cafile=certifi.where()))
-    except ssl.SSLCertVerificationError:
-        # Common on Windows machines where antivirus / a network proxy performs
-        # HTTPS inspection and injects its own certificate into the chain,
-        # which certifi doesn't recognise. Fall back to an unverified context
-        # so mail can still be sent. (Safe here: we're only talking to
-        # smtp.gmail.com over STARTTLS, not handling arbitrary user input.)
-        fallback_context = ssl.create_default_context()
-        fallback_context.check_hostname = False
-        fallback_context.verify_mode = ssl.CERT_NONE
-        _send(fallback_context)
+    raise EmailConfigError(
+        "Missing email configuration: set EMAIL_HOST_USER and "
+        "EMAIL_HOST_PASSWORD for Gmail SMTP, or RESEND_API_KEY."
+    )

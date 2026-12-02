@@ -15,7 +15,7 @@ as a template renderer (not a web framework).
 | Django messages framework         | Signed one-time "flash" cookie                       |
 | Django CSRF middleware             | Stateless double-submit-cookie CSRF token             |
 | Django settings.py                | `config.py` — reads `.env` with no dependencies       |
-| Django email backend               | `mailer.py` — Resend API, with local Gmail SMTP fallback |
+| Django email backend               | `mailer.py` — Gmail SMTP, with Resend HTTPS fallback |
 | `runserver`                        | `run.py` — `wsgiref.simple_server` (stdlib)           |
 | Gunicorn + Django WSGI             | Gunicorn + `wsgi.py` (still works the same way)        |
 
@@ -50,7 +50,7 @@ source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
 cp .env.example .env
-# edit .env: set SECRET_KEY, RESEND_API_KEY, CONTACT_RECEIVER_EMAIL
+# edit .env: set SECRET_KEY, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, CONTACT_RECEIVER_EMAIL
 ```
 
 ## Run (development)
@@ -72,14 +72,16 @@ gunicorn wsgi:application --bind 0.0.0.0:8000
 1. Push this repository to GitHub and import it from the Vercel dashboard
    (**Add New → Project**). Keep the project root set to the repository root;
    Vercel will detect the Python function in `api/index.py`.
-2. Create a Resend account and a **Sending access** API key. In **Project
-   Settings → Environment Variables**, add these for **Production**:
-   - `RESEND_API_KEY`: the API key from Resend (store as a Secret).
-   - `CONTACT_RECEIVER_EMAIL`: your Resend account's sign-up email for testing.
-   - `RESEND_FROM_EMAIL`: `onboarding@resend.dev` for the test sender.
+2. In **Project Settings → Environment Variables**, add these for **Production**:
+   - `EMAIL_HOST`: `smtp.gmail.com`
+   - `EMAIL_PORT`: `587`
+   - `EMAIL_HOST_USER`: the Gmail account used to send notifications.
+   - `EMAIL_HOST_PASSWORD`: that account's Google App Password (store as a Secret, not your normal Gmail password).
+   - `CONTACT_RECEIVER_EMAIL`: the inbox that should receive messages.
    Also set `SECRET_KEY` to a unique random value and `DEBUG` to `False`.
-   Resend requires a verified sending domain for production senders. Redeploy
-   after adding or changing variables.
+   Redeploy after adding or changing variables. SMTP must be reachable from
+   the deployment runtime on port 587; if the host blocks it, use the Resend
+   HTTPS fallback instead.
 3. Vercel will build and deploy each push to the connected production branch.
 
 You can also deploy from a terminal with `vercel login`, `vercel link`, and
@@ -101,11 +103,11 @@ prefers DB content over the defaults once any rows exist in a table.
 
 ## Notes
 
-- On Vercel, contact notifications use Resend's HTTPS API. The default sender
-  is intended for testing; follow Resend's sender/domain verification rules
-  for production sending. Locally, Gmail SMTP remains available as a fallback
-  using a [Gmail App Password](https://myaccount.google.com/apppasswords), not
-  your normal password.
+- Contact notifications use Gmail SMTP when `EMAIL_HOST_USER` and
+  `EMAIL_HOST_PASSWORD` are set. Use a [Google App Password](https://myaccount.google.com/apppasswords),
+  not your normal password. Resend's HTTPS API is used only when SMTP settings
+  are absent. Some hosting environments may block outbound SMTP; use the
+  Resend API fallback if the host cannot connect to `smtp.gmail.com:587`.
 - If sending fails, the server logs the exception and the contact response
   shows the provider error; the browser console also logs it for debugging.
 - CSRF protection uses the double-submit-cookie pattern, so it works without
